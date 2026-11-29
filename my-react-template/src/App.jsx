@@ -5,6 +5,7 @@ import JSZip from "jszip";
 import "./App.css";
 
 import lockedFooter from "./assets/footer-03.png";
+import middleFooter from "./assets/footer-07.png";
 
 // =====================================================
 // CONFIGURATION
@@ -15,9 +16,9 @@ const API_BASE_URL = "https://footersystem.onrender.com";
 // Keep each photo at its original decoded pixel dimensions.
 // No resizing, downscaling, or upscaling is performed.
 // PNG export is lossless, so processing does not add JPEG compression artifacts.
-const OUTPUT_MIME_TYPE = "image/jpeg";
-const OUTPUT_EXTENSION = "jpg";
-const OUTPUT_FORMAT_LABEL = "JPEG (high quality)";
+const OUTPUT_MIME_TYPE = "image/png";
+const OUTPUT_EXTENSION = "png";
+const OUTPUT_FORMAT_LABEL = "PNG (lossless)";
 
 // =====================================================
 // PROCESSING CONCURRENCY
@@ -107,47 +108,33 @@ const loadImage = async (source) => {
 // CANVAS -> BLOB
 // =====================================================
 
-const canvasToBlob = (canvas, type = OUTPUT_MIME_TYPE, quality = 0.92) => {
+const canvasToBlob = (canvas, type = OUTPUT_MIME_TYPE) => {
   return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) {
-          resolve(blob);
-        } else {
-          reject(new Error("Failed to encode processed image."));
-        }
-      },
-      type,
-      quality,
-    );
+    canvas.toBlob((blob) => {
+      if (blob) {
+        resolve(blob);
+      } else {
+        reject(new Error("Failed to encode processed image."));
+      }
+    }, type);
   });
 };
+
 // =====================================================
 // PROCESS ONE IMAGE
 // =====================================================
 
-const processSingleImage = async (file, watermarkImg) => {
+const processSingleImage = async (file, watermarkImg, footerPosition) => {
   const baseImg = await loadImage(file);
 
-  // ---------------------------------------------------
-  // KEEP ORIGINAL PIXEL DIMENSIONS
-  //
-  // Use the decoded source dimensions directly. The photo
-  // is not resized before the footer is applied.
-  // ---------------------------------------------------
-
+  // Keep original dimensions
   const outputWidth = baseImg.width;
-
   const outputHeight = baseImg.height;
 
-  // ---------------------------------------------------
-  // CREATE CANVAS
-  // ---------------------------------------------------
-
+  // Create canvas
   const canvas = document.createElement("canvas");
 
   canvas.width = outputWidth;
-
   canvas.height = outputHeight;
 
   const ctx = canvas.getContext("2d", {
@@ -163,41 +150,37 @@ const processSingleImage = async (file, watermarkImg) => {
     throw new Error("Canvas rendering is not supported.");
   }
 
-  // ---------------------------------------------------
-  // HIGH-QUALITY IMAGE SCALING
-  // ---------------------------------------------------
-
   ctx.imageSmoothingEnabled = true;
-
   ctx.imageSmoothingQuality = "high";
 
-  // ---------------------------------------------------
-  // WATERMARK SIZE
-  //
-  // Approximately 8% of final image width.
-  // ---------------------------------------------------
+  // Draw original photo
+  ctx.drawImage(baseImg, 0, 0, outputWidth, outputHeight);
 
-  const watermarkWidth = outputWidth * 0.08;
+  // Footer dimensions
+  const watermarkWidth = outputWidth * 1.0;
 
   const watermarkHeight =
     (watermarkImg.height / watermarkImg.width) * watermarkWidth;
 
   const padding = outputWidth * 0.02;
 
-  const watermarkX = padding;
+  let watermarkX;
+  let watermarkY;
 
-  const watermarkY = outputHeight - watermarkHeight - padding;
+  // Choose footer position
+  if (footerPosition === "center") {
+    watermarkX = (outputWidth - watermarkWidth) / 2;
+    watermarkY = (outputHeight - watermarkHeight) / 2;
 
-  // ---------------------------------------------------
-  // DRAW BASE IMAGE
-  // ---------------------------------------------------
+    // Position adjustments
+    watermarkX += 0;
+    watermarkY -= 300;
+  } else {
+    watermarkX = padding;
+    watermarkY = outputHeight - watermarkHeight - padding;
+  }
 
-  ctx.drawImage(baseImg, 0, 0, outputWidth, outputHeight);
-
-  // ---------------------------------------------------
-  // DRAW WATERMARK
-  // ---------------------------------------------------
-
+  // Draw ONLY the selected footer
   ctx.drawImage(
     watermarkImg,
     watermarkX,
@@ -206,16 +189,10 @@ const processSingleImage = async (file, watermarkImg) => {
     watermarkHeight,
   );
 
-  // ---------------------------------------------------
-  // EXPORT LOSSLESS PNG
-  // ---------------------------------------------------
-
+  // Export PNG
   const blob = await canvasToBlob(canvas, OUTPUT_MIME_TYPE);
 
-  // ---------------------------------------------------
-  // RELEASE IMAGE MEMORY
-  // ---------------------------------------------------
-
+  // Release memory
   if (typeof baseImg.close === "function") {
     baseImg.close();
   }
@@ -245,6 +222,8 @@ function App() {
   const [processedImages, setProcessedImages] = useState([]);
 
   const [isSavingPhotos, setIsSavingPhotos] = useState(false);
+
+  const [footerPosition, setFooterPosition] = useState("bottom-left");
 
   // ===================================================
   // FETCH PRESETS FROM SERVER
@@ -345,7 +324,7 @@ function App() {
       // The preset represents full-resolution output.
       aspect_ratio: "ORIGINAL SIZE (no resizing)",
 
-      watermark_position: "bottom-left",
+      watermark_position: footerPosition,
 
       watermark_scale: 100,
     };
@@ -367,7 +346,7 @@ function App() {
 
           aspect_ratio: "ORIGINAL SIZE (no resizing)",
 
-          watermark_position: "bottom-left",
+          watermark_position: footerPosition,
 
           watermark_scale: 100,
         }),
@@ -449,7 +428,14 @@ function App() {
       // LOAD FOOTER
       // -------------------------------------------------
 
-      const watermarkImg = await loadImage(lockedFooter);
+      // LOAD SELECTED FOOTER
+
+      setProgressText("Preparing selected footer...");
+
+      const selectedFooter =
+        footerPosition === "center" ? middleFooter : lockedFooter;
+
+      const watermarkImg = await loadImage(selectedFooter);
 
       // -------------------------------------------------
       // CONTROLLED CONCURRENCY
@@ -471,7 +457,11 @@ function App() {
         // Process 2–3 images simultaneously.
         const results = await Promise.all(
           batch.map(async (file) => {
-            const blob = await processSingleImage(file, watermarkImg);
+            const blob = await processSingleImage(
+              file,
+              watermarkImg,
+              footerPosition,
+            );
 
             completed += 1;
 
@@ -1043,6 +1033,69 @@ function App() {
           No resizing or upscaling.
           <br />
           Larger output files are expected.
+        </div>
+
+        {/* Footer Selection */}
+
+        <div
+          style={{
+            marginBottom: "1.5rem",
+            padding: "1rem",
+            background: "#ffffff",
+            border: "1px solid #e5e7eb",
+            borderRadius: "8px",
+          }}
+        >
+          <h3>Select Footer for This Batch</h3>
+
+          <p style={{ fontSize: "0.85rem", color: "#64748b" }}>
+            Choose one footer to apply to all uploaded photos.
+          </p>
+
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              marginBottom: "1rem",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="radio"
+              name="footerPosition"
+              value="bottom-left"
+              checked={footerPosition === "bottom-left"}
+              onChange={(e) => setFooterPosition(e.target.value)}
+              disabled={isProcessing}
+            />
+
+            <span>
+              <strong>Footer 1</strong> — TSH FOOTER
+            </span>
+          </label>
+
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="radio"
+              name="footerPosition"
+              value="center"
+              checked={footerPosition === "center"}
+              onChange={(e) => setFooterPosition(e.target.value)}
+              disabled={isProcessing}
+            />
+
+            <span>
+              <strong>Footer 2</strong> — LAMPARAAN FOOTER
+            </span>
+          </label>
         </div>
 
         {/* Presets */}
