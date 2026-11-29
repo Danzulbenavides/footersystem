@@ -127,11 +127,17 @@ const canvasToBlob = (canvas, type = OUTPUT_MIME_TYPE) => {
 const processSingleImage = async (file, watermarkImg, footerPosition) => {
   const baseImg = await loadImage(file);
 
-  // Keep original dimensions
+  // ---------------------------------------------------
+  // ORIGINAL PHOTO DIMENSIONS
+  // ---------------------------------------------------
+
   const outputWidth = baseImg.width;
   const outputHeight = baseImg.height;
 
-  // Create canvas
+  // ---------------------------------------------------
+  // CREATE CANVAS
+  // ---------------------------------------------------
+
   const canvas = document.createElement("canvas");
 
   canvas.width = outputWidth;
@@ -153,34 +159,64 @@ const processSingleImage = async (file, watermarkImg, footerPosition) => {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
-  // Draw original photo
+  // ---------------------------------------------------
+  // DRAW ORIGINAL PHOTO
+  // ---------------------------------------------------
+
   ctx.drawImage(baseImg, 0, 0, outputWidth, outputHeight);
 
-  // Footer dimensions
-  const watermarkWidth = outputWidth * 1.0;
+  // ---------------------------------------------------
+  // FOOTER ORIGINAL ASPECT RATIO
+  // ---------------------------------------------------
 
-  const watermarkHeight =
-    (watermarkImg.height / watermarkImg.width) * watermarkWidth;
+  const footerAspectRatio = watermarkImg.height / watermarkImg.width;
 
-  const padding = outputWidth * 0.02;
-
+  let watermarkWidth;
+  let watermarkHeight;
   let watermarkX;
   let watermarkY;
 
-  // Choose footer position
-  if (footerPosition === "center") {
-    watermarkX = (outputWidth - watermarkWidth) / 2;
-    watermarkY = (outputHeight - watermarkHeight) / 2;
+  // ===================================================
+  // FOOTER 2: LAMPARAAN FULL-WIDTH BOTTOM BANNER
+  // ===================================================
 
-    // Position adjustments
-    watermarkX += 0;
-    watermarkY -= 300;
-  } else {
+  if (footerPosition === "bottom-banner") {
+    // Always scale to the full width of the uploaded photo.
+    watermarkWidth = outputWidth;
+
+    // Preserve the original footer proportions.
+    watermarkHeight = watermarkWidth * footerAspectRatio;
+
+    // Align to the left edge.
+    watermarkX = 0;
+
+    // Automatically attach to the bottom edge.
+    watermarkY = outputHeight - watermarkHeight;
+  }
+
+  // ===================================================
+  // FOOTER 1: TSH ORIGINAL BOTTOM-LEFT
+  // ===================================================
+  else {
+    // Original footer width: 8% of photo width.
+    watermarkWidth = outputWidth * 0.08;
+
+    // Preserve original proportions.
+    watermarkHeight = watermarkWidth * footerAspectRatio;
+
+    // Original padding.
+    const padding = outputWidth * 0.02;
+
+    // Original bottom-left placement.
     watermarkX = padding;
+
     watermarkY = outputHeight - watermarkHeight - padding;
   }
 
-  // Draw ONLY the selected footer
+  // ---------------------------------------------------
+  // DRAW ONLY THE SELECTED FOOTER
+  // ---------------------------------------------------
+
   ctx.drawImage(
     watermarkImg,
     watermarkX,
@@ -189,10 +225,16 @@ const processSingleImage = async (file, watermarkImg, footerPosition) => {
     watermarkHeight,
   );
 
-  // Export PNG
+  // ---------------------------------------------------
+  // EXPORT LOSSLESS PNG
+  // ---------------------------------------------------
+
   const blob = await canvasToBlob(canvas, OUTPUT_MIME_TYPE);
 
-  // Release memory
+  // ---------------------------------------------------
+  // RELEASE IMAGE MEMORY
+  // ---------------------------------------------------
+
   if (typeof baseImg.close === "function") {
     baseImg.close();
   }
@@ -433,7 +475,7 @@ function App() {
       setProgressText("Preparing selected footer...");
 
       const selectedFooter =
-        footerPosition === "center" ? middleFooter : lockedFooter;
+        footerPosition === "bottom-banner" ? middleFooter : lockedFooter;
 
       const watermarkImg = await loadImage(selectedFooter);
 
@@ -1086,8 +1128,8 @@ function App() {
             <input
               type="radio"
               name="footerPosition"
-              value="center"
-              checked={footerPosition === "center"}
+              value="bottom-banner"
+              checked={footerPosition === "bottom-banner"}
               onChange={(e) => setFooterPosition(e.target.value)}
               disabled={isProcessing}
             />
