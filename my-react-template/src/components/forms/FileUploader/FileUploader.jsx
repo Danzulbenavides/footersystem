@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from "react";
 import styles from "./FileUploader.module.css";
 
 // Maximum number of images allowed in bulk mode.
-const MAX_FILES = 100;
+const MAX_FILES = 300;
+const MAX_VISIBLE_PREVIEWS = 24;
 
 const FileUploader = ({ onFilesSelected, allowMultiple = false }) => {
   const hiddenFileInput = useRef(null);
@@ -253,7 +254,7 @@ const FileUploader = ({ onFilesSelected, allowMultiple = false }) => {
               justifyContent: "center",
             }}
           >
-            {previewItems.map((item, index) => (
+            {previewItems.slice(0, MAX_VISIBLE_PREVIEWS).map((item, index) => (
               <div
                 key={item.url}
                 style={{
@@ -289,12 +290,13 @@ const FileUploader = ({ onFilesSelected, allowMultiple = false }) => {
           <p
             style={{
               marginTop: "1rem",
-
               marginBottom: "0.5rem",
             }}
           >
             {selectedFiles.length} file
             {selectedFiles.length === 1 ? "" : "s"} selected
+            {selectedFiles.length > MAX_VISIBLE_PREVIEWS &&
+              ` · showing ${MAX_VISIBLE_PREVIEWS} previews`}
           </p>
 
           <p
