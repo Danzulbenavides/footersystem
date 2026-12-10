@@ -24,9 +24,69 @@ const OUTPUT_FORMAT_LABEL = "PNG (lossless)";
 // PROCESSING CONCURRENCY
 // =====================================================
 
-// Full-resolution images can use substantial memory.
-// Process one photo at a time to reduce the risk of exhausting browser RAM.
-const getConcurrency = () => 1;
+// Balanced preset: two full-resolution images at a time.
+// Worker processing keeps decode, draw, and PNG encoding off the UI thread.
+const getConcurrency = () => 2;
+
+const createImageWorker = (footerUrl, footerPosition) =>
+  new Promise((resolve, reject) => {
+    const worker = new Worker(
+      new URL("./workers/imageProcessor.worker.js", import.meta.url),
+      { type: "module" },
+    );
+
+    const timeout = setTimeout(() => {
+      worker.terminate();
+      reject(new Error("Image worker initialization timed out."));
+    }, 15000);
+
+    worker.onmessage = (event) => {
+      if (event.data?.type === "ready") {
+        clearTimeout(timeout);
+        resolve(worker);
+      } else if (event.data?.type === "init-error") {
+        clearTimeout(timeout);
+        worker.terminate();
+        reject(new Error(event.data.message || "Image worker initialization failed."));
+      }
+    };
+
+    worker.onerror = (event) => {
+      clearTimeout(timeout);
+      worker.terminate();
+      reject(new Error(event.message || "Image worker failed to start."));
+    };
+
+    worker.postMessage({ type: "init", footerUrl, footerPosition });
+  });
+
+const processWithWorker = (worker, file) =>
+  new Promise((resolve, reject) => {
+    const requestId = `${Date.now()}-${Math.random()}`;
+    const cleanup = () => {
+      worker.removeEventListener("message", handleMessage);
+      worker.removeEventListener("error", handleError);
+      clearTimeout(timeout);
+    };
+    const handleMessage = (event) => {
+      const data = event.data;
+      if (data?.requestId !== requestId) return;
+      cleanup();
+      if (data.type === "result") resolve(data.blob);
+      else reject(new Error(data.message || "Worker image processing failed."));
+    };
+    const handleError = (event) => {
+      cleanup();
+      reject(new Error(event.message || "Image worker crashed."));
+    };
+    const timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error("Image worker processing timed out."));
+    }, 180000);
+    worker.addEventListener("message", handleMessage);
+    worker.addEventListener("error", handleError);
+    worker.postMessage({ type: "process", requestId, file });
+  });
 
 // =====================================================
 // BROWSER YIELD
@@ -477,60 +537,76 @@ function App() {
       const selectedFooter =
         footerPosition === "bottom-banner" ? middleFooter : lockedFooter;
 
-      const watermarkImg = await loadImage(selectedFooter);
-
-      // -------------------------------------------------
-      // CONTROLLED CONCURRENCY
-      // -------------------------------------------------
-
       const concurrency = getConcurrency();
-
+      let watermarkImg = null;
+      let workers = [];
+      let workerMode = false;
       let completed = 0;
-
       const processed = [];
 
-      // -------------------------------------------------
-      // PROCESS BATCHES
-      // -------------------------------------------------
+      // Prefer OffscreenCanvas workers. Fall back to the existing canvas path
+      // on browsers that do not support module workers / OffscreenCanvas.
+      if (typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" &&
+          typeof createImageBitmap === "function") {
+        try {
+          const initialized = await Promise.allSettled(
+            Array.from({ length: concurrency }, () =>
+              createImageWorker(selectedFooter, footerPosition),
+            ),
+          );
+          workers = initialized
+            .filter((result) => result.status === "fulfilled")
+            .map((result) => result.value);
+          if (workers.length !== concurrency) {
+            workers.forEach((worker) => worker.terminate());
+            workers = [];
+            throw new Error("Could not initialize the complete worker pool.");
+          }
+          workerMode = true;
+        } catch (workerError) {
+          console.warn("Worker processing unavailable; using main-thread fallback:", workerError);
+          workers.forEach((worker) => worker.terminate());
+          workers = [];
+        }
+      }
 
-      for (let start = 0; start < galleryFiles.length; start += concurrency) {
-        const batch = galleryFiles.slice(start, start + concurrency);
+      if (!workerMode) watermarkImg = await loadImage(selectedFooter);
 
-        // Process 2–3 images simultaneously.
-        const results = await Promise.all(
-          batch.map(async (file) => {
-            const blob = await processSingleImage(
-              file,
-              watermarkImg,
-              footerPosition,
-            );
+      try {
+        for (let start = 0; start < galleryFiles.length; start += concurrency) {
+          const batch = galleryFiles.slice(start, start + concurrency);
+          const results = await Promise.all(
+            batch.map(async (file, index) => {
+              let blob;
+              if (workerMode) {
+                try {
+                  blob = await processWithWorker(workers[index], file);
+                } catch (workerError) {
+                  console.warn(`Worker failed for ${file.name}; retrying on main thread:`, workerError);
+                  if (!watermarkImg) watermarkImg = await loadImage(selectedFooter);
+                  blob = await processSingleImage(file, watermarkImg, footerPosition);
+                }
+              } else {
+                blob = await processSingleImage(file, watermarkImg, footerPosition);
+              }
 
-            completed += 1;
-
-            const percent = Math.round((completed / galleryFiles.length) * 100);
-
-            setProgressPercent(percent);
-
-            setProgressText(
-              `Processing photo ${completed} of ${galleryFiles.length}...`,
-            );
-
-            const baseName = file.name.replace(/\.[^/.]+$/, "");
-
-            return {
-              name: `watermarked_${baseName}.${OUTPUT_EXTENSION}`,
-
-              blob,
-
-              originalName: file.name,
-            };
-          }),
-        );
-
-        processed.push(...results);
-
-        // Allow UI to update.
-        await yieldToBrowser();
+              completed += 1;
+              setProgressPercent(Math.round((completed / galleryFiles.length) * 100));
+              setProgressText(`Processing photo ${completed} of ${galleryFiles.length}...`);
+              const baseName = file.name.replace(/\.[^/.]+$/, "");
+              return {
+                name: `watermarked_${baseName}.${OUTPUT_EXTENSION}`,
+                blob,
+                originalName: file.name,
+              };
+            }),
+          );
+          processed.push(...results);
+          await yieldToBrowser();
+        }
+      } finally {
+        workers.forEach((worker) => worker.terminate());
+        if (watermarkImg && typeof watermarkImg.close === "function") watermarkImg.close();
       }
 
       // -------------------------------------------------
@@ -542,11 +618,6 @@ function App() {
       setProgressPercent(100);
 
       setProgressText("Photos are ready to save!");
-
-      // Release watermark bitmap.
-      if (typeof watermarkImg.close === "function") {
-        watermarkImg.close();
-      }
 
       alert(
         `${processed.length} photo${
