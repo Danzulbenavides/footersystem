@@ -246,25 +246,23 @@ const processSingleImage = async (file, watermarkImg, footerPosition) => {
   // ===================================================
 
   if (footerPosition === "bottom-banner") {
-    // Always scale to the full width of the uploaded photo.
+    // Full-width banner.
     watermarkWidth = outputWidth;
 
-    // Preserve the original footer proportions.
+    // Preserve original proportions.
     watermarkHeight = watermarkWidth * footerAspectRatio;
 
-    // Align to the left edge.
     watermarkX = 0;
-
-    // Automatically attach to the bottom edge.
     watermarkY = outputHeight - watermarkHeight;
   }
 
   // ===================================================
-  // FOOTER 1: TSH ORIGINAL BOTTOM-LEFT
+  // FOOTER 1 & 3: BOTTOM-LEFT FOOTERS
   // ===================================================
   else {
-    // Original footer width: 8% of photo width.
-    watermarkWidth = outputWidth * 0.08;
+    // FLAMES: 10%
+    // TSH Original: 8%
+    watermarkWidth = outputWidth * (footerPosition === "flames" ? 0.1 : 0.08);
 
     // Preserve original proportions.
     watermarkHeight = watermarkWidth * footerAspectRatio;
@@ -272,9 +270,8 @@ const processSingleImage = async (file, watermarkImg, footerPosition) => {
     // Original padding.
     const padding = outputWidth * 0.02;
 
-    // Original bottom-left placement.
+    // Bottom-left placement.
     watermarkX = padding;
-
     watermarkY = outputHeight - watermarkHeight - padding;
   }
 
