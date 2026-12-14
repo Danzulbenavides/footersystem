@@ -6,6 +6,7 @@ import "./App.css";
 
 import lockedFooter from "./assets/footer-03.png";
 import middleFooter from "./assets/footer-07.png";
+import flamesFooter from "./assets/FLAMES.png";
 
 // =====================================================
 // CONFIGURATION
@@ -47,7 +48,11 @@ const createImageWorker = (footerUrl, footerPosition) =>
       } else if (event.data?.type === "init-error") {
         clearTimeout(timeout);
         worker.terminate();
-        reject(new Error(event.data.message || "Image worker initialization failed."));
+        reject(
+          new Error(
+            event.data.message || "Image worker initialization failed.",
+          ),
+        );
       }
     };
 
@@ -535,7 +540,11 @@ function App() {
       setProgressText("Preparing selected footer...");
 
       const selectedFooter =
-        footerPosition === "bottom-banner" ? middleFooter : lockedFooter;
+        footerPosition === "bottom-banner"
+          ? middleFooter
+          : footerPosition === "flames"
+            ? flamesFooter
+            : lockedFooter;
 
       const concurrency = getConcurrency();
       let watermarkImg = null;
@@ -546,8 +555,11 @@ function App() {
 
       // Prefer OffscreenCanvas workers. Fall back to the existing canvas path
       // on browsers that do not support module workers / OffscreenCanvas.
-      if (typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" &&
-          typeof createImageBitmap === "function") {
+      if (
+        typeof Worker !== "undefined" &&
+        typeof OffscreenCanvas !== "undefined" &&
+        typeof createImageBitmap === "function"
+      ) {
         try {
           const initialized = await Promise.allSettled(
             Array.from({ length: concurrency }, () =>
@@ -564,7 +576,10 @@ function App() {
           }
           workerMode = true;
         } catch (workerError) {
-          console.warn("Worker processing unavailable; using main-thread fallback:", workerError);
+          console.warn(
+            "Worker processing unavailable; using main-thread fallback:",
+            workerError,
+          );
           workers.forEach((worker) => worker.terminate());
           workers = [];
         }
@@ -582,17 +597,33 @@ function App() {
                 try {
                   blob = await processWithWorker(workers[index], file);
                 } catch (workerError) {
-                  console.warn(`Worker failed for ${file.name}; retrying on main thread:`, workerError);
-                  if (!watermarkImg) watermarkImg = await loadImage(selectedFooter);
-                  blob = await processSingleImage(file, watermarkImg, footerPosition);
+                  console.warn(
+                    `Worker failed for ${file.name}; retrying on main thread:`,
+                    workerError,
+                  );
+                  if (!watermarkImg)
+                    watermarkImg = await loadImage(selectedFooter);
+                  blob = await processSingleImage(
+                    file,
+                    watermarkImg,
+                    footerPosition,
+                  );
                 }
               } else {
-                blob = await processSingleImage(file, watermarkImg, footerPosition);
+                blob = await processSingleImage(
+                  file,
+                  watermarkImg,
+                  footerPosition,
+                );
               }
 
               completed += 1;
-              setProgressPercent(Math.round((completed / galleryFiles.length) * 100));
-              setProgressText(`Processing photo ${completed} of ${galleryFiles.length}...`);
+              setProgressPercent(
+                Math.round((completed / galleryFiles.length) * 100),
+              );
+              setProgressText(
+                `Processing photo ${completed} of ${galleryFiles.length}...`,
+              );
               const baseName = file.name.replace(/\.[^/.]+$/, "");
               return {
                 name: `watermarked_${baseName}.${OUTPUT_EXTENSION}`,
@@ -606,7 +637,8 @@ function App() {
         }
       } finally {
         workers.forEach((worker) => worker.terminate());
-        if (watermarkImg && typeof watermarkImg.close === "function") watermarkImg.close();
+        if (watermarkImg && typeof watermarkImg.close === "function")
+          watermarkImg.close();
       }
 
       // -------------------------------------------------
@@ -1185,6 +1217,29 @@ function App() {
 
             <span>
               <strong>Footer 1</strong> — TSH FOOTER
+            </span>
+          </label>
+
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              marginTop: "1rem",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="radio"
+              name="footerPosition"
+              value="flames"
+              checked={footerPosition === "flames"}
+              onChange={(e) => setFooterPosition(e.target.value)}
+              disabled={isProcessing}
+            />
+
+            <span>
+              <strong>Footer 3</strong> — FLAMES
             </span>
           </label>
 
