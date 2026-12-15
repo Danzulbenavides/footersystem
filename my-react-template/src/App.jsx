@@ -262,7 +262,7 @@ const processSingleImage = async (file, watermarkImg, footerPosition) => {
   else {
     // FLAMES: 10%
     // TSH Original: 8%
-    watermarkWidth = outputWidth * (footerPosition === "flames" ? 0.1 : 0.08);
+    watermarkWidth = outputWidth * (footerPosition === "flames" ? 0.6 : 0.08);
 
     // Preserve original proportions.
     watermarkHeight = watermarkWidth * footerAspectRatio;
