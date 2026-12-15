@@ -244,34 +244,18 @@ const processSingleImage = async (file, watermarkImg, footerPosition) => {
   // ===================================================
   // FOOTER 2: LAMPARAAN FULL-WIDTH BOTTOM BANNER
   // ===================================================
-
   if (footerPosition === "bottom-banner") {
-    // Full-width banner.
     watermarkWidth = outputWidth;
-
-    // Preserve original proportions.
     watermarkHeight = watermarkWidth * footerAspectRatio;
-
     watermarkX = 0;
     watermarkY = outputHeight - watermarkHeight;
-  }
-
-  // ===================================================
-  // FOOTER 1 & 3: BOTTOM-LEFT FOOTERS
-  // ===================================================
-  else {
-    // Footer 1: 8% | Footer 3 (FLAMES): 7%
-    const footerScale = footerPosition === "flames" ? 0.07 : 0.08;
+  } else {
+    const footerScale = footerPosition === "flames" ? 0.09 : 0.06;
 
     watermarkWidth = outputWidth * footerScale;
-
-    // Preserve original proportions.
     watermarkHeight = watermarkWidth * footerAspectRatio;
 
-    // Original padding.
     const padding = outputWidth * 0.02;
-
-    // Bottom-left placement.
     watermarkX = padding;
     watermarkY = outputHeight - watermarkHeight - padding;
   }

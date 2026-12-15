@@ -51,8 +51,7 @@ self.onmessage = async (event) => {
       footerX = 0;
       footerY = height - footerHeight;
     } else {
-      // Footer 1: 8% | Footer 3 (FLAMES): 7%
-      const footerScale = footerPosition === "flames" ? 0.07 : 0.08;
+      const footerScale = footerPosition === "flames" ? 0.09 : 0.06;
 
       footerWidth = width * footerScale;
       footerHeight = footerWidth * footerAspectRatio;
@@ -61,7 +60,6 @@ self.onmessage = async (event) => {
       footerX = padding;
       footerY = height - footerHeight - padding;
     }
-
     context.drawImage(
       footerBitmap,
       footerX,
