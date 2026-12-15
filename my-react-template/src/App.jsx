@@ -250,7 +250,7 @@ const processSingleImage = async (file, watermarkImg, footerPosition) => {
     watermarkX = 0;
     watermarkY = outputHeight - watermarkHeight;
   } else {
-    const footerScale = footerPosition === "flames" ? 0.09 : 0.06;
+    const footerScale = footerPosition === "flames" ? 0.12 : 0.06;
 
     watermarkWidth = outputWidth * footerScale;
     watermarkHeight = watermarkWidth * footerAspectRatio;
