@@ -52,7 +52,7 @@ self.onmessage = async (event) => {
       footerY = height - footerHeight;
     } else {
       // FLAMES: 10% | Footer 03: 8%
-      footerWidth = width * (footerPosition === "flames" ? 0.1 : 0.8);
+      footerWidth = width * (footerPosition === "flames" ? 0.8 : 0.8);
       footerHeight = footerWidth * footerAspectRatio;
 
       const padding = width * 0.02;
